@@ -1,5 +1,6 @@
 # Builds and self-tests every target listed in platforms/*/platform.json on its own GitHub-hosted runner.
-# A tag vX.Y.Z also publishes the executables with SHA256SUMS and build-provenance attestations.
+# When main carries a version that has no release yet (or a vX.Y.Z tag is pushed), the release job tags it and
+# publishes the executables with SHA256SUMS and build-provenance attestations.
 # Actions are pinned to commit SHAs; build tools are pinned by hash (platforms/requirements-build.txt).
 name: Build
 
@@ -101,7 +102,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -112,23 +113,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The tag matches the app version
+      - id: v
+        name: Version to release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           v=$(python3 -c "import re;print(re.search(r\"VERSION = '([\d.]+)'\", open('app/capsight_live/version.py').read()).group(1))")
-          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but app version $v"; exit 1; }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$v" ]]; then echo "tag $GITHUB_REF_NAME but app version $v"; exit 1; fi
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "v$v is already released"; echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.new == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
           merge-multiple: true
       - name: Checksums
+        if: steps.v.outputs.new == 'true'
         run: cd out && chmod +x capsight-live-* && sha256sum capsight-live-* | tee SHA256SUMS
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - if: steps.v.outputs.new == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: out/capsight-live-*
       - name: Publish the release
+        if: steps.v.outputs.new == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
-          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## "v" " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          awk -v v="${TAG#v}" '$0 ~ "^## "v" " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           printf '\n**Verify:** `sha256sum -c SHA256SUMS --ignore-missing` and `gh attestation verify <file> --repo %s`\n' "$GITHUB_REPOSITORY" >> notes.md
-          gh release create "$GITHUB_REF_NAME" out/* --title "Capsight Live ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Capsight Live ${TAG#v}" --notes-file notes.md

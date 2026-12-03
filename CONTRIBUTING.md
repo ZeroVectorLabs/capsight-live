@@ -29,7 +29,7 @@ self-test on each; on Linux and macOS it also captures real traffic with tcpdump
 
 1. Bump the version in `app/capsight_live/version.py` and all three `platforms/*/platform.json`, and add a
    `CHANGELOG.md` entry (`python3 tools/check_versions.py` must pass).
-2. Tag `vX.Y.Z` on `main` and push the tag. The workflow builds every target, publishes them with
+2. Merge to `main`. When `main` carries a version with no release yet, the workflow builds every target, tags `vX.Y.Z`, publishes them with
    `SHA256SUMS` and build-provenance attestations, and every running copy offers the update at its next start.
 
 ## Update Capsight's UI
