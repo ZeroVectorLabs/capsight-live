@@ -4,7 +4,7 @@
     python3 tools/build_ui.py          # writes build/ui/index.html
     python3 tools/build_ui.py --check  # fails if the submodule's page is missing or stale against its sources
 """
-import hashlib, subprocess, sys
+import hashlib, os, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,8 @@ def main():
     if not page.exists():
         sys.exit('vendor/capsight is empty: run  git submodule update --init')
     # the submodule's committed page must match its own sources (Capsight's build check)
-    r = subprocess.run([sys.executable, str(CAP / 'tools' / 'build.py'), '--check'], cwd=CAP, capture_output=True, text=True)
+    env = dict(os.environ, PYTHONUTF8='1')      # Capsight's build reads its sources as UTF-8 on every OS
+    r = subprocess.run([sys.executable, str(CAP / 'tools' / 'build.py'), '--check'], cwd=CAP, capture_output=True, text=True, encoding='utf-8', env=env)
     if r.returncode:
         sys.exit('vendor/capsight/dist/capsight.html does not match its sources:\n' + r.stdout + r.stderr)
     html = page.read_text(encoding='utf-8')

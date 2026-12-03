@@ -28,13 +28,13 @@ class App:
     # ---------------------------------------------------------------- settings
     def _load(self):
         try:
-            return json.loads((paths.config_dir() / CONFIG).read_text())
+            return json.loads((paths.config_dir() / CONFIG).read_text(encoding='utf-8'))
         except Exception:
             return {}
 
     def save(self):
         try:
-            (paths.config_dir() / CONFIG).write_text(json.dumps(self.cfg, indent=2))
+            (paths.config_dir() / CONFIG).write_text(json.dumps(self.cfg, indent=2), encoding='utf-8')
         except Exception:
             pass
 

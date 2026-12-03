@@ -5,6 +5,20 @@ FROZEN = getattr(sys, 'frozen', False)
 BASE = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[2]))
 
 
+def clean_child_env():
+    """A frozen Linux build points LD_LIBRARY_PATH at its own bundled libraries. Programs we start (tcpdump,
+    sudo, the package manager, the browser) must load the system's libraries instead."""
+    if FROZEN and sys.platform.startswith('linux'):
+        orig = os.environ.get('LD_LIBRARY_PATH_ORIG')
+        if orig is not None:
+            os.environ['LD_LIBRARY_PATH'] = orig
+        else:
+            os.environ.pop('LD_LIBRARY_PATH', None)
+
+
+clean_child_env()
+
+
 def resource(rel):
     """Bundled file (inside the executable) or the repository copy when run from source."""
     return BASE / rel

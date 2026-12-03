@@ -11,8 +11,8 @@ OSES = ('windows', 'linux', 'macos')
 
 def main():
     errs = []
-    v = re.search(r"VERSION = '([\d.]+)'", (ROOT / 'app/capsight_live/version.py').read_text()).group(1)
-    top = re.search(r'^## ([\d.]+)', (ROOT / 'CHANGELOG.md').read_text(), re.M)
+    v = re.search(r"VERSION = '([\d.]+)'", (ROOT / 'app/capsight_live/version.py').read_text(encoding='utf-8')).group(1)
+    top = re.search(r'^## ([\d.]+)', (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), re.M)
     if not top or top.group(1) != v:
         errs.append('CHANGELOG.md newest entry is %s, app is %s' % (top and top.group(1), v))
     for os_ in OSES:
@@ -21,7 +21,7 @@ def main():
             if not (d / f).exists():
                 errs.append('platforms/%s/%s is missing' % (os_, f))
         try:
-            c = json.loads((d / 'platform.json').read_text())
+            c = json.loads((d / 'platform.json').read_text(encoding='utf-8'))
         except Exception as e:
             errs.append('platforms/%s/platform.json: %s' % (os_, e))
             continue

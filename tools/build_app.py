@@ -23,11 +23,11 @@ def version_file(ver, path):
     StringStruct('FileVersion', '{ver}'), StringStruct('InternalName', 'capsight-live'), StringStruct('LegalCopyright', 'MIT License, ZeroVector'),
     StringStruct('OriginalFilename', 'capsight-live.exe'), StringStruct('ProductName', 'Capsight Live'), StringStruct('ProductVersion', '{ver}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])])
-""")
+""", encoding='utf-8')
 
 
 def main():
-    cfg = json.loads((ROOT / 'platforms' / OS / 'platform.json').read_text())
+    cfg = json.loads((ROOT / 'platforms' / OS / 'platform.json').read_text(encoding='utf-8'))
     target = next(t for t in cfg['targets'] if t['arch'] == ARCH)
     name = target['asset'][:-4] if target['asset'].endswith('.exe') else target['asset']
     for f in DATA:

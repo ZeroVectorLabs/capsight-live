@@ -101,4 +101,5 @@ def cleanup_old():
 
 def restart(exe, args):
     flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
-    subprocess.Popen([exe] + args, close_fds=True, creationflags=flags if sys.platform == 'win32' else 0)
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1')   # start the new build as a fresh process
+    subprocess.Popen([exe] + args, close_fds=True, env=env, creationflags=flags if sys.platform == 'win32' else 0)
