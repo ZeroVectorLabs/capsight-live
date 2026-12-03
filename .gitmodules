@@ -1,0 +1,3 @@
+[submodule "vendor/capsight"]
+	path = vendor/capsight
+	url = https://github.com/ZeroVectorLabs/capsight.git

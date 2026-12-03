@@ -1,0 +1,134 @@
+# Builds and self-tests every target listed in platforms/*/platform.json on its own GitHub-hosted runner.
+# A tag vX.Y.Z also publishes the executables with SHA256SUMS and build-provenance attestations.
+# Actions are pinned to commit SHAs; build tools are pinned by hash (platforms/requirements-build.txt).
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: One version on all three operating systems
+        run: python3 tools/check_versions.py
+      - name: Web UI (Capsight submodule + live layer)
+        run: python3 tools/build_ui.py
+      - name: Tests
+        run: python3 -m unittest discover -s tests -v
+      - id: matrix
+        name: Targets from platforms/*/platform.json
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, glob
+          inc = []
+          for f in sorted(glob.glob('platforms/*/platform.json')):
+              c = json.load(open(f))
+              for t in c['targets']:
+                  inc.append({'os': c['os'], 'arch': t['arch'], 'runner': t['runner'], 'asset': t['asset'], 'python': c['python']})
+          print('matrix=' + json.dumps({'include': inc}))
+          PY
+
+  build:
+    needs: check
+    name: ${{ matrix.asset }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: ${{ matrix.arch }}
+      - name: Build tools (hash-pinned)
+        run: python -m pip install --require-hashes -r platforms/requirements-build.txt
+      - name: Tests on this OS
+        run: |
+          python tools/build_ui.py
+          python -m unittest discover -s tests -v
+      - name: Build the executable
+        run: python tools/build_app.py
+      - name: Self-test (services, stream, snapshots, security; replayed traffic)
+        if: matrix.os != 'windows'
+        run: ./dist/${{ matrix.asset }} --self-test --report report.json
+      - name: Self-test (windowed .exe)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\${{ matrix.asset }}" -ArgumentList '--self-test','--report','report.json' -Wait -PassThru -NoNewWindow
+          Get-Content report.json
+          exit $p.ExitCode
+      - name: The window opens (bundled Tk)
+        if: matrix.os != 'windows'
+        run: ${{ matrix.os == 'linux' && 'xvfb-run -a ' || '' }}./dist/${{ matrix.asset }} --gui-smoke
+      - name: The window opens (bundled Tk, windowed .exe)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\${{ matrix.asset }}" -ArgumentList '--gui-smoke' -Wait -PassThru
+          exit $p.ExitCode
+      - name: tcpdump from the distribution
+        if: matrix.os == 'linux'
+        run: command -v tcpdump || (sudo apt-get update -q && sudo apt-get install -y -q tcpdump)
+      - name: Real capture with tcpdump on every interface
+        if: matrix.os != 'windows'
+        run: sudo ./dist/${{ matrix.asset }} --self-test --real
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag matches the app version
+        run: |
+          v=$(python3 -c "import re;print(re.search(r\"VERSION = '([\d.]+)'\", open('app/capsight_live/version.py').read()).group(1))")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but app version $v"; exit 1; }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        run: cd out && chmod +x capsight-live-* && sha256sum capsight-live-* | tee SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/capsight-live-*
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## "v" " {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          printf '\n**Verify:** `sha256sum -c SHA256SUMS --ignore-missing` and `gh attestation verify <file> --repo %s`\n' "$GITHUB_REPOSITORY" >> notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --title "Capsight Live ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

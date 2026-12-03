@@ -1,0 +1,12 @@
+# Weekly pull requests for pinned GitHub Actions (SHA pins are updated with their version comment) and for the
+# Capsight submodule. Every update still has to pass the full three-OS build and self-test.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly

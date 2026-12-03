@@ -1,0 +1,36 @@
+{
+  "os": "macos",
+  "version": "1.0.0",
+  "targets": [
+    {
+      "arch": "arm64",
+      "runner": "macos-15",
+      "asset": "capsight-live-macos-arm64"
+    },
+    {
+      "arch": "x64",
+      "runner": "macos-15-intel",
+      "asset": "capsight-live-macos-x64"
+    }
+  ],
+  "python": "3.12",
+  "build": {
+    "windowed": false,
+    "icon": null,
+    "note": "A single executable, ad-hoc signed by PyInstaller. Not notarised: clear the download quarantine once (see README)."
+  },
+  "capture_tool": {
+    "name": "tcpdump",
+    "command": "/usr/sbin/tcpdump -i pktap,all -n -U -s 0 -B 4096 --immediate-mode -w -",
+    "source": "built into macOS",
+    "verification": "signed by Apple and updated with macOS"
+  },
+  "privileges": "root or read access to /dev/bpf*; otherwise macOS asks for the administrator password and only tcpdump runs as root, writing into a private FIFO",
+  "runtime_dependencies": [
+    "none beyond macOS 12 or newer"
+  ],
+  "self_test": [
+    "--self-test",
+    "sudo --self-test --real"
+  ]
+}

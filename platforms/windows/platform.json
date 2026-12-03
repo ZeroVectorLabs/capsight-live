@@ -1,0 +1,37 @@
+{
+  "os": "windows",
+  "version": "1.0.0",
+  "targets": [
+    {
+      "arch": "x64",
+      "runner": "windows-2022",
+      "asset": "capsight-live-windows-x64.exe"
+    },
+    {
+      "arch": "arm64",
+      "runner": "windows-11-arm",
+      "asset": "capsight-live-windows-arm64.exe"
+    }
+  ],
+  "python": "3.12",
+  "build": {
+    "windowed": true,
+    "icon": "platforms/windows/capsight-live.ico",
+    "note": "Windowed executable with version information; headless output goes to --log or %APPDATA%\\Capsight Live\\capsight-live.log."
+  },
+  "capture_tool": {
+    "name": "dumpcap (Wireshark) on Npcap",
+    "command": "dumpcap -q -w - -i <each interface> -f <filter>",
+    "source": "winget: WiresharkFoundation.Wireshark and Insecure.Npcap from the winget community repository",
+    "verification": "winget checks each installer against the SHA-256 in its reviewed manifest; both installers are Authenticode-signed"
+  },
+  "privileges": "none with a default Npcap install; if Npcap is limited to administrators the app offers to restart as administrator",
+  "runtime_dependencies": [
+    "Npcap",
+    "Wireshark (for dumpcap)",
+    "winget (Windows 10 1809+/11) to install them"
+  ],
+  "self_test": [
+    "--self-test --report report.json"
+  ]
+}
